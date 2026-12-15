@@ -1,16 +1,85 @@
 # FraudLens AI
-### Payment fraud probability, calibration and cost-aware decisions
 
-Educational project prototype for Probability for Artificial Intelligence (PAI). No actual transactions or customer data are used.
+**AI-powered payment fraud risk detector | Probability, machine learning and risk-based decisions**
 
-## Research question
-Can we improve the reliability of fraud probabilities and make more sensible payment decisions by using calibrated probabilities and expected financial costs, instead of relying on a fixed classifier threshold?
+FraudLens AI is my final project for Stanford's Probability for AI (PAI) course, completed in 2026.
 
-## Start here
-Open `index.html` in a modern browser. It works offline and requires no installations. The browser uses exported coefficients from the trained Python model, not a random risk score. The three scenario buttons let you explore routine, uncertain and high-risk transactions. Change the cost assumptions and observe how the suggested action changes. The Bayes calculator is a separate educational example.
+Working in fintech made me curious about how payment systems can make better decisions when the risk of fraud is uncertain. Instead of simply predicting whether a payment is fraudulent, this project explores how reliable that prediction is and how much a wrong decision could cost.
 
-## Python version (Windows PowerShell)
-Extract this ZIP, open the folder in VS Code, and run in its terminal:
+[View my Stanford PAI certificate and verified final project badge](https://pai.stanford.edu/pai1/certificate/4rcvkl)
+
+## What the application does
+
+- Estimates fraud probability using transaction amount, payment frequency, device information, location mismatch, failed attempts and time of day.
+- Compares raw predictions with calibrated probabilities.
+- Shows how individual features contribute to the model's prediction.
+- Calculates the expected cost of approving, reviewing or blocking a payment.
+- Lets users explore different transaction scenarios and adjust financial assumptions.
+- Includes calibration charts and an interactive Bayes' theorem example.
+
+## Key results
+
+The models were evaluated on 3,600 held-out simulated transactions.
+
+| Model | ROC-AUC ↑ | Average precision ↑ | Brier score ↓ | Log loss ↓ | Average calibration gap ↓ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Raw weighted logistic regression | 0.7961 | 0.2636 | 0.1825 | 0.5482 | 32.99 pp |
+| Calibrated logistic regression | 0.7961 | 0.2636 | 0.0458 | 0.1766 | 0.57 pp |
+| Neural network | 0.7895 | 0.2509 | 0.0464 | 0.1789 | 0.42 pp |
+
+**The main finding:** calibration reduced the Brier score by approximately 74.9% and the average calibration gap by 98.3% compared with the class-weighted logistic regression baseline, without changing its ROC-AUC.
+
+The average calibration gap is the sample-weighted absolute difference between predicted and observed fraud frequencies across ten probability bins. Values are shown in percentage points (pp). Lower Brier score, log loss and calibration gap are better; higher ROC-AUC and average precision are better.
+
+The neural network achieved a slightly smaller calibration gap, while calibrated logistic regression had a slightly better Brier score and ROC-AUC. I use the latter in the interactive simulator because its predictions are easier to explain. These results apply only to this simulated experiment.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Transaction features] --> B[Feature preprocessing]
+    B --> C[Weighted logistic regression]
+    C --> D[Probability calibration]
+    D --> E[Expected cost comparison]
+    E --> F[Approve]
+    E --> G[Manual review]
+    E --> H[Block]
+```
+
+A class-weighted logistic regression produces the initial fraud score. A separate sigmoid calibrator (Platt-style calibration) converts its logits into estimated probabilities. The decision layer compares expected costs and recommends the action with the lowest cost under the selected assumptions.
+
+For example, if a ₹10,000 payment has a calibrated fraud probability of 10%, the expected loss from approving it is ₹1,000, assuming the full amount is lost when fraud occurs. The dashboard also accounts for hypothetical review costs, missed fraud and false blocks.
+
+## Dataset and methodology
+
+The experiment uses **18,000 synthetic payment transactions**, including 982 fraud cases (approximately 5.46%). Fraud labels are sampled from a defined nonlinear probability function; they are not real customer outcomes.
+
+| Split | Transactions | Purpose |
+| --- | ---: | --- |
+| Training (60%) | 10,800 | Fit preprocessing and prediction models |
+| Calibration (20%) | 3,600 | Fit the probability calibrator |
+| Test (20%) | 3,600 | Evaluate predictions |
+
+The split is stratified with random seed 42. Standardization is fitted on training data only. The comparison neural network has two hidden layers with 16 and 8 units. The test data was excluded from model fitting and calibration, although its results were inspected during project development.
+
+Class weighting intentionally provides an example of how a useful classification score can differ from a reliable probability. Calibration charts include 95% Wilson intervals to show uncertainty in observed fraud frequencies.
+
+## Try the project
+
+### Browser version
+
+Download or clone the repository and open [`index.html`](index.html) in a browser. No installation, API key or internet connection is required. The dashboard uses exported parameters from the trained logistic model.
+
+Try the routine, uncertain and high-risk transaction presets, then change the inputs and see how the recommended decision changes.
+
+### Streamlit version
+
+```bash
+git clone https://github.com/kartikmishra543/FraudLens-AI.git
+cd FraudLens-AI
+```
+
+Windows (PowerShell):
 
 ```powershell
 py -m venv .venv
@@ -18,59 +87,59 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-The pre-trained model export is included. To regenerate the synthetic dataset and models, then rebuild the standalone browser version:
+macOS / Linux:
 
-```powershell
-.\.venv\Scripts\python.exe model.py
-.\.venv\Scripts\python.exe build_demo.py
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m streamlit run app.py
 ```
 
-For macOS/Linux substitute `python3` for `py` and `.venv/bin/python` for the virtual environment interpreter. To test, install `pytest` and run `python -m pytest -q` inside the activated environment.
+Open the local URL shown in the terminal (usually http://localhost:8501).
 
-## Experimental design
-- 18,000 synthetic transactions; random seed 42. Fraud labels are Bernoulli samples from an explicitly defined nonlinear probability function, not real observed fraud.
-- Features: log transaction amount, recent payment count, new device, location mismatch, failed attempts and late-night indicator. No protected demographic attributes.
-- Stratified 60/20/20 train/calibration/test split (10,800 / 3,600 / 3,600). Standardization is learned only on training data.
-- A class-weighted logistic regression intentionally illustrates why raw classification scores can be misleading as probabilities when classes are imbalanced. Weighted regularized negative log likelihood is optimized.
-- A separate logistic sigmoid calibrator (Platt-style) maps raw logits to probabilities using only the calibration split.
-- A small neural network (16 and 8 hidden units) provides a comparison. Its raw probabilities are not separately calibrated.
-- The final test set is excluded from model fitting and calibration. Results are for one synthetic distribution and split, not proof of real-world accuracy.
+The model export is included, so retraining is optional. To regenerate the dataset, retrain the models, rebuild the browser demo and run the tests, use the virtual environment's Python interpreter with these commands:
 
-## Probability concepts
-1. Bernoulli random variable: fraud is either 0 or 1.
-2. Conditional probability: p = P(fraud | transaction features).
-3. Logistic regression: p = sigmoid(b + sum(w_i x_i)); the raw class-weighted score is then calibrated.
-4. Calibration: predicted probabilities should agree with observed frequencies. The calibration plot shows ten equal-width bins and 95% Wilson intervals; a sparse bin may have a wide interval. The browser uses hollow markers for bins with fewer than 20 examples.
-5. Bayes' theorem: P(F | A) = P(A | F) P(F) / [P(A | F)P(F) + P(A | not F)P(not F)]. A standalone calculator makes base rates visible.
-6. Expected value and decision-making: under the default hypothetical loss assumptions, with amount A and calibrated fraud chance p:
-   - Approve: p × A (entire amount lost on fraud).
-   - Review: ₹100 + 0.10 × p × A (assumes review catches 90% of fraud and causes no other losses).
-   - Block: (1 − p) × (₹50 + 0.02 × A) (assumes fraud is fully prevented, but false blocks have a cost).
-   - Select the action with the smallest expected cost. These are adjustable educational assumptions, not validated cost estimates. The approval loss is not the expected cost of the chosen decision.
+```bash
+python model.py
+python build_demo.py
+python -m pip install pytest
+python -m pytest -q
+```
 
-## Results on the held-out test set
-| Model | ROC-AUC | Average precision | Brier score | Log loss |
-|---|---:|---:|---:|---:|
-| Raw weighted logistic | 0.7961 | 0.2636 | 0.1825 | 0.5482 |
-| Calibrated logistic | 0.7961 | 0.2636 | 0.0458 | 0.1766 |
-| Neural network | 0.7895 | 0.2509 | 0.0464 | 0.1789 |
+## Tech stack
 
-Calibration improves probability reliability relative to the weighted raw baseline without changing its ranking (AUC). Lower Brier and log loss are better, higher AUC and AP are better. Fraud prevalence is approximately 5.46%; accuracy alone would be misleading. The neural network and calibrated logistic model performed similarly on this synthetic distribution. The calibrated logistic is selected for its interpretability and calibration performance; no claim of universal superiority is made.
+Python · NumPy · Pandas · scikit-learn · Streamlit · Plotly · HTML · CSS · JavaScript
 
-## Limitations and next steps
-Synthetic labels are generated from a known probability model, and the model is evaluated on the same synthetic distribution. There is no real fraud validation, real cost study, external validation, concept drift assessment, or fairness audit. Feature contributions are associations in a model, not causal explanations. Do not use the project for real approval, review or blocking. Potential extensions: use a licensed public fraud dataset, temporal splits, measure subgroup calibration where appropriate, compare unweighted logistic regression and isotonic calibration, and evaluate uncertainty and actual review costs.
+## Project structure
 
-## Files
-- `index.html`: self-contained offline interactive dashboard.
-- `app.py`: Streamlit interface.
-- `model.py`: synthetic generation, training, evaluation, inference and decision policy.
-- `model_data.json`: exported trained coefficients and evaluation results.
-- `synthetic_transactions.csv`: generated data with labels.
-- `dashboard_template.html`, `build_demo.py`: browser source and build script.
-- `test_model.py`: model unit tests.
-- `requirements.txt`: Python dependencies.
+| File | Purpose |
+| --- | --- |
+| `index.html` | Standalone interactive browser demo |
+| `app.py` | Streamlit application |
+| `model.py` | Data generation, training, evaluation and risk decisions |
+| `model_data.json` | Exported model parameters and evaluation results |
+| `synthetic_transactions.csv` | Simulated payment dataset |
+| `dashboard_template.html` | Browser dashboard template |
+| `build_demo.py` | Script to rebuild the browser demo |
+| `test_model.py` | Unit tests |
+| `requirements.txt` | Python dependencies |
 
-## Before course submission
-Confirm the course's actual submission format and AI-assistance rules. This is an AI-assisted starter implementation: read the source, run the experiments yourself, personalize the project, write your own reflection, and disclose AI assistance as required. The official public PAI page describes a final project of the learner's own design (https://pai.stanford.edu/); the private project rubric has not been verified.
+## What I explored through PAI
 
-Suggested reflection prompts: Why does calibration matter even if ranking does not change? Why is the base rate important? What happens if manual reviews become expensive? Why might this synthetic model fail in production?
+This project brings together conditional probability, Bayes' theorem, Bernoulli random variables, maximum likelihood, logistic regression, neural networks, probability calibration and expected value.
+
+The key takeaway is that a good classifier is not necessarily a reliable probability estimator. In payments, the confidence behind a prediction and the consequences of acting on it both matter.
+
+## Limitations and future work
+
+This is an educational prototype, not a production fraud detection system. The data and decision costs are simulated. The model has not been validated against real-world fraud, changing transaction patterns or subgroup fairness outcomes. Feature contributions describe model associations, not causal effects.
+
+Future improvements could include evaluating on a licensed real-world dataset, comparing unweighted logistic regression and alternative calibration methods, using time-based validation and testing realistic review costs.
+
+## Acknowledgements and AI assistance
+
+I chose the project topic based on my fintech experience and guided the practical use case. ChatGPT assisted with implementation, synthetic data generation, model training, testing and documentation.
+
+Thank you to Chris Piech, Kelly Cochran, my section leader Moiz Ali Talpur and the Stanford PAI community for the learning experience.
+
+**Kartik Mishra** | Software Engineer | AI Engineering & Fintech
